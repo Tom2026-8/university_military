@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fbfbfd">
+  <meta name="description" content="五章大学军事题库，支持键盘作答和分级错题复练。">
+  <title>《大学军事》 · 1 000题</title>
+  <style>
+@@STYLE@@
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <button class="brand" id="go-home" type="button" aria-label="返回大学军事题库首页">
+        <img class="brand-mark" src="@@LOGO@@" alt="">
+        <span>《大学军事》<span class="brand-divider"></span><span class="brand-section">题库练习</span></span>
+      </button>
+      <button class="manage-progress-button" id="manage-progress" type="button">进度管理</button>
+    </div>
+  </header>
+  <main id="app-main" class="page-shell" tabindex="-1"></main>
+  <dialog class="progress-dialog" id="progress-dialog" aria-labelledby="manage-title">
+    <div class="progress-dialog-head">
+      <h2 id="manage-title">进度管理</h2>
+      <button type="button" class="close-progress" id="close-progress" aria-label="关闭进度管理">×</button>
+    </div>
+    <p class="manage-summary" id="manage-summary"></p>
+    <p class="manage-time" id="manage-time" role="status"></p>
+    <div class="progress-dialog-actions">
+      <button class="button neutral" id="export-progress" type="button">导出备份</button>
+      <button class="button neutral" id="import-progress" type="button">导入备份</button>
+      <input type="file" id="progress-file" accept=".json,application/json" hidden>
+    </div>
+    <button class="reset-progress" id="reset-progress" type="button">重置全部进度</button>
+    <p class="progress-notice" id="progress-notice" role="status"></p>
+    <section class="progress-confirmation" id="progress-confirmation" hidden>
+      <h3 id="progress-confirm-title"></h3>
+      <p id="progress-confirm-summary"></p>
+      <div class="progress-dialog-actions">
+        <button class="button neutral" id="cancel-progress-change" type="button">取消</button>
+        <button class="button primary" id="confirm-progress-change" type="button"></button>
+      </div>
+    </section>
+  </dialog>
+  <noscript><p class="noscript">打开 Chrome 的 JavaScript 功能即可开始练习。</p></noscript>
+  <script id="bank-data" type="application/json">@@QUESTIONS@@</script>
+  <script>
+@@CORE@@
+  </script>
+  <script>
+@@PROGRESS@@
+  </script>
+  <script>
+@@APP@@
+  </script>
+</body>
+</html>

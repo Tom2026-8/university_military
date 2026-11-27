@@ -1,0 +1,77 @@
+{
+  "format": "university-military-quiz",
+  "exportedAt": "2026-01-01T00:00:00.000Z",
+  "state": {
+    "version": 1,
+    "seen": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "reviewSets": [
+      [
+        2,
+        5
+      ],
+      [],
+      [],
+      [],
+      []
+    ],
+    "runs": {
+      "0:single:ordered": {
+        "level": 0,
+        "kind": "single",
+        "mode": "ordered",
+        "order": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "position": 6,
+        "picks": {
+          "1": [
+            "C"
+          ],
+          "2": [
+            "A"
+          ],
+          "3": [
+            "C"
+          ],
+          "4": [
+            "B"
+          ],
+          "5": [
+            "A"
+          ],
+          "6": [
+            "C"
+          ],
+          "7": [
+            "A"
+          ]
+        },
+        "results": {
+          "1": true,
+          "2": false,
+          "3": true,
+          "4": true,
+          "5": false,
+          "6": true
+        },
+        "revealed": []
+      }
+    },
+    "active": null,
+    "last": "0:single:ordered"
+  }
+}
