@@ -1,0 +1,4 @@
+/备份/
+__pycache__/
+*.py[cod]
+/.quiz-*.tmp
