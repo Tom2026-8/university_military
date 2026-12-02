@@ -10,10 +10,10 @@ const bank = JSON.parse(html.match(/<script id="bank-data" type="application\/js
 const { questions } = bank;
 
 assert.equal(questions.length, 1000);
-assert.equal(questions.reduce((sum, question) => sum + question.options.length, 0), 3556);
-assert.equal(questions.filter(question => question.concept).length, 15);
+assert.equal(questions.reduce((sum, question) => sum + question.options.length, 0), 3582);
 assert.equal(questions.filter(question => question.review).length, 36);
-assert.equal(questions.filter(question => question.options.length === 0).length, 7);
+assert.ok(questions.every(question => question.correct.length &&
+  question.correct.every(letter => question.options.some(option => option.key === letter))));
 assert.equal(new Set(questions.map(question => question.id)).size, 1000);
 const resources = [...html.matchAll(/<(?:script|link|img)\b[^>]*\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
   .map(match => match[1] ?? match[2] ?? match[3]);
@@ -104,16 +104,43 @@ assert.equal(quiz.pick(judgment, "A"), true);
 assert.equal(quiz.pick(judgment, "B"), true);
 assert.deepEqual(judgment.picks[judgment.order[0]], ["B"]);
 
-const concept = questions.find(question => !question.options.length);
-const run = quiz.start(0, concept.kind, "ordered", true);
-run.position = run.order.indexOf(concept.id);
-assert.ok(run.position >= 0);
-assert.equal(quiz.pick(run, "A"), false);
-assert.equal(quiz.advance(run), "reveal");
-assert.equal(quiz.advance(run), "empty");
-assert.equal(quiz.pick(run, "B"), true);
-assert.equal(quiz.advance(run), "wrong");
-assert.ok(quiz.state.reviewSets[0].includes(concept.id));
+const restoredId = 525;
+const nextQuestion = questions.find(question => question.id === 526);
+const legacyKey = core.runKey(0, "multiple", "ordered");
+const legacyRun = {
+  level: 0,
+  kind: "multiple",
+  mode: "ordered",
+  order: [restoredId, nextQuestion.id],
+  position: 0,
+  picks: { [restoredId]: ["B"], [nextQuestion.id]: nextQuestion.correct },
+  results: { [restoredId]: false, [nextQuestion.id]: true },
+  revealed: [restoredId],
+};
+const legacyState = {
+  version: 1,
+  seen: [restoredId, nextQuestion.id],
+  reviewSets: Array.from({ length: core.MAX_REVIEW_LEVEL }, () => [restoredId]),
+  runs: { [legacyKey]: legacyRun },
+  last: legacyKey,
+  active: legacyKey,
+};
+const upgraded = core.create(questions, legacyState);
+const restored = upgraded.state.runs[upgraded.state.active];
+assert.equal(upgraded.current(restored).id, restoredId);
+assert.equal(restored.position, legacyRun.position);
+assert.deepEqual(upgraded.state.seen, legacyState.seen);
+assert.deepEqual(upgraded.state.reviewSets, legacyState.reviewSets);
+assert.deepEqual(restored.picks, { [nextQuestion.id]: nextQuestion.correct });
+assert.deepEqual(restored.results, { [nextQuestion.id]: true });
+assert.deepEqual(restored.revealed, []);
+assert.equal(upgraded.advance(restored), "empty");
+for (const letter of ["A", "B", "C", "D"]) assert.equal(upgraded.pick(restored, letter), true);
+assert.equal(upgraded.advance(restored), "advance");
+assert.equal(restored.results[restoredId], true);
+const reopened = core.create(questions, upgraded.state).state.runs[legacyKey];
+assert.deepEqual(reopened.picks[restoredId], ["A", "B", "C", "D"]);
+assert.equal(reopened.results[restoredId], true);
 
 assert.deepEqual(core.keyboardIntent({ key: "d" }), { action: "pick", letter: "D" });
 assert.deepEqual(core.keyboardIntent({ key: "Enter" }), { action: "advance" });
@@ -121,4 +148,4 @@ assert.equal(core.keyboardIntent({ key: "Enter", isComposing: true }), null);
 assert.equal(core.keyboardIntent({ key: "a", ctrlKey: true }), null);
 assert.equal(core.keyboardIntent({ key: "Escape" }), null);
 assert.equal(core.create(questions, { version: 99 }).state.seen.length, 0);
-console.log("PASS — import, three question types, selection toggle, Enter flow, mistake details, five review levels, deduplication, resume, shuffle, concept self-assessment");
+console.log("PASS — import, three question types, selection toggle, Enter flow, mistake details, five review levels, deduplication, resume, shuffle, restored-question progress");

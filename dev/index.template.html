@@ -21,19 +21,41 @@
     </div>
   </header>
   <main id="app-main" class="page-shell" tabindex="-1"></main>
+  <dialog class="welcome-dialog" id="welcome-dialog" aria-labelledby="welcome-title">
+    <form method="dialog">
+      <div class="welcome-dialog-head">
+        <h2 id="welcome-title">温馨提示</h2>
+        <button class="close-welcome" type="submit" aria-label="关闭温馨提示">×</button>
+      </div>
+      <ul class="welcome-list">
+        <li>第一次打开会慢一些，属于正常现象，后续就会恢复正常</li>
+        <li>相较于学习通，这里有解析，可保留记录</li>
+        <li>解析全部源自教材<span style="white-space: pre-wrap;">《青春正步走  大学军事教程》</span>，请放心使用</li>
+        <li>尽量只在一个浏览器上面使用，及时备份JOSN文件</li>
+        <li>我已在<a href="https://github.com/Tom2026-8/university_military/tree/main" target="_blank" rel="noopener noreferrer">GitHub</a>开源，欢迎PR（申请合并）</li>
+        <li><a href="https://ccmmhh.cn/#contact" target="_blank" rel="noopener noreferrer">联系作者</a></li>
+      </ul>
+      <div class="welcome-actions">
+        <button class="button primary" type="submit" autofocus>我知道了</button>
+      </div>
+    </form>
+  </dialog>
   <dialog class="progress-dialog" id="progress-dialog" aria-labelledby="manage-title">
     <div class="progress-dialog-head">
-      <h2 id="manage-title">进度管理</h2>
+      <div>
+        <h2 id="manage-title">进度管理</h2>
+        <p class="manage-time" id="manage-time" role="status"></p>
+      </div>
       <button type="button" class="close-progress" id="close-progress" aria-label="关闭进度管理">×</button>
     </div>
-    <p class="manage-summary" id="manage-summary"></p>
-    <p class="manage-time" id="manage-time" role="status"></p>
-    <div class="progress-dialog-actions">
-      <button class="button neutral" id="export-progress" type="button">导出备份</button>
+    <div class="progress-dialog-actions backup-actions">
+      <button class="button primary" id="export-progress" type="button">导出备份</button>
       <button class="button neutral" id="import-progress" type="button">导入备份</button>
       <input type="file" id="progress-file" accept=".json,application/json" hidden>
     </div>
-    <button class="reset-progress" id="reset-progress" type="button">重置全部进度</button>
+    <div class="progress-dialog-footer">
+      <button class="reset-progress" id="reset-progress" type="button">重置全部进度</button>
+    </div>
     <p class="progress-notice" id="progress-notice" role="status"></p>
     <section class="progress-confirmation" id="progress-confirmation" hidden>
       <h3 id="progress-confirm-title"></h3>

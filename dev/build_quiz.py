@@ -26,8 +26,10 @@ def assemble() -> str:
     bank = json.loads((DEV / "bank.json").read_text(encoding="utf-8"))
     questions = bank["questions"]
     assert [item["id"] for item in questions] == list(range(1, 1001))
-    assert sum(len(item["options"]) for item in questions) == 3556
-    assert sum(item["concept"] for item in questions) == 15
+    assert sum(len(item["options"]) for item in questions) == 3582
+    for question in questions:
+        options = {option["key"] for option in question["options"]}
+        assert question["correct"] and set(question["correct"]) <= options, question["id"]
     assert sum(item["review"] for item in questions) == 36
     for name, filename in ASSETS.items():
         placeholder = f"@@{name}@@"

@@ -38,8 +38,11 @@ const QuizCore = (() => {
       if (!order.length) continue;
       const picks = {};
       const results = {};
+      const revealed = validIds(run.revealed);
       for (const id of order) {
         const question = questions.get(id);
+        // A self-assessment pick belongs to the old no-option version of this question.
+        if (question.options.length && revealed.includes(id)) continue;
         const letters = question.options.length ? question.options.map(option => option.key) : ["A", "B"];
         if (Array.isArray(run.picks?.[id])) {
           const selected = [...new Set(run.picks[id].filter(letter => letters.includes(letter)))].sort();
@@ -57,7 +60,7 @@ const QuizCore = (() => {
         position: Number.isInteger(run.position) ? Math.max(0, Math.min(order.length, run.position)) : 0,
         picks,
         results,
-        revealed: validIds(run.revealed).filter(id => order.includes(id) && !questions.get(id).options.length),
+        revealed: revealed.filter(id => order.includes(id) && !questions.get(id).options.length),
       };
     }
     state.active = typeof saved.active === "string" && Object.hasOwn(state.runs, saved.active) ? saved.active : null;

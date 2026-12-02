@@ -6,6 +6,7 @@
   const manageProgressButton = document.getElementById("manage-progress");
   const manageTime = document.getElementById("manage-time");
   const progressDialog = document.getElementById("progress-dialog");
+  const welcomeDialog = document.getElementById("welcome-dialog");
   const progressFile = document.getElementById("progress-file");
   const confirmation = document.getElementById("progress-confirmation");
   const progressNotice = document.getElementById("progress-notice");
@@ -65,16 +66,11 @@
     view.kind = view.run?.kind ?? null;
     setStorageStatus(stored);
     render(progressDialog.open ? null : "page");
-    if (progressDialog.open) refreshProgressDialog();
   }
 
   function describeProgress(value) {
     const sets = value.reviewSets.map((ids, index) => `V${index + 1} ${formatCount(ids.length)} 题`);
     return `已答 ${formatCount(value.seen.length)} 题 · ${sets.join(" · ")}`;
-  }
-
-  function refreshProgressDialog() {
-    document.getElementById("manage-summary").textContent = describeProgress(state);
   }
 
   function cancelProgressChange() {
@@ -87,7 +83,6 @@
     progressNotice.textContent = stored.status === "invalid"
       ? "浏览器里的原记录仍在。可以导入备份恢复。"
       : "";
-    refreshProgressDialog();
     progressDialog.showModal();
   }
 
@@ -263,17 +258,20 @@
     </section>`;
   }
 
+  function formatExplanation(value) {
+    return escape(value).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  }
+
   function sources(question) {
     if (!question.sources.length) return "";
-    return `<div class="source-links" aria-label="核对资料">
-      ${question.sources.map(source => `<a href="${escape(source.url)}" target="_blank" rel="noreferrer noopener">${escape(source.label)} ${arrow("diagonal")}</a>`).join("")}
-    </div>`;
+    const references = question.sources.map(source => `<p>${escape(source.label)}</p>`).join("");
+    return `<div class="analysis-sources">${references}</div>`;
   }
 
   function reasonList(entries, correct = [], incorrect = []) {
     const rows = entries.map(option => {
       const result = correct.includes(option.key) ? "right" : incorrect.includes(option.key) ? "wrong" : "";
-      return `<li><span class="reason-letter" data-result="${result}">${option.key}</span><span>${escape(option.reason)}</span></li>`;
+      return `<li><span class="reason-letter" data-result="${result}">${option.key}</span><span>${formatExplanation(option.reason)}</span></li>`;
     });
     return `<ul class="reason-list">${rows.join("")}</ul>`;
   }
@@ -282,7 +280,6 @@
     return `<details class="full-explanation">
       <summary>展开</summary>
       <div>
-        ${question.explanation ? `<p class="full-overview">${escape(question.explanation)}</p>` : ""}
         ${reasonList(question.options, question.correct, incorrect)}
         ${sources(question)}
       </div>
@@ -316,7 +313,7 @@
     ].filter(Boolean).join(" · ");
     const errorReason = comparison.incorrectReasons.length
       ? reasonList(comparison.incorrectReasons, [], comparison.extra)
-      : "<p class=\"reason-text\">本题要选全所有符合题意的选项。漏选的依据见上一段。</p>";
+      : "";
     const reviewTag = run.level < QuizCore.MAX_REVIEW_LEVEL
       ? `<span class="feedback-tag">收入 V${run.level + 1}</span>` : "";
     return `<aside class="feedback-card" aria-labelledby="feedback-title">
@@ -328,7 +325,6 @@
         <div><dt>你的选择</dt><dd class="answer-wrong">${selectionText(question, picked)}</dd></div>
         <div><dt>正确答案</dt><dd class="answer-right">${selectionText(question, question.correct)}</dd></div>
       </dl>
-      ${question.review ? "<p class=\"review-note\">题库标答有核对说明，可展开查看。</p>" : ""}
       <div class="reason-group"><h3>选项解析</h3>${reasonList(comparison.correctReasons, question.correct)}</div>
       <div class="reason-group"><h3>易错点</h3>
         ${question.kind === "multiple" && highlights ? `<p class="error-label">${highlights}</p>` : ""}
@@ -367,9 +363,8 @@
     if (!run.revealed.includes(question.id)) return "<p class=\"concept-instruction\">先想一遍，再揭晓答案并自评。</p>";
     const answers = [{ key: "A", text: "已掌握" }, { key: "B", text: "待复习" }];
     return `<div class="concept-answer" tabindex="-1" data-feedback-focus>
-      <h2>复习答案</h2><p>${escape(question.answer)}</p>
-      <p class="concept-reason">${escape(question.explanation)}</p>
-      ${question.review ? "<p class=\"review-note\">这道题附有题库核对说明。</p>" : ""}
+      <h2>复习要点</h2>
+      <p>${formatExplanation(question.answer)}</p>
       ${sources(question)}
     </div>
     <div class="question-choices" role="group" aria-label="自评选项">
@@ -545,6 +540,9 @@
     progressFile.value = "";
     prepareBackupImport(file);
   });
+  window.addEventListener("pageshow", () => {
+    if (!welcomeDialog.open) welcomeDialog.showModal();
+  });
   window.addEventListener("storage", event => {
     if (!QuizProgress.isProgressKey(event.key)) return;
     const updated = storage.read();
@@ -558,6 +556,11 @@
     if (button && !button.disabled) dispatch(button.dataset.action, button.dataset);
   });
   document.addEventListener("keydown", event => {
+    if (welcomeDialog.open) {
+      event.preventDefault();
+      welcomeDialog.close();
+      return;
+    }
     if (progressDialog.open || view.screen !== "practice" || !quiz.current(view.run)) return;
     const intent = QuizCore.keyboardIntent(event);
     if (!intent || event.defaultPrevented) return;
