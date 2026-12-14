@@ -81,9 +81,11 @@ def main() -> None:
     go("home");
     openProgressDialog();
     const empty = QuizCore.create(bank.questions).state;
+    prepareProgressChange("import", state);
     prepareProgressChange("reset", empty);
     check(state.seen.length === expectedSeen, "confirmation reset the live state");
-    check(document.getElementById("progress-confirm-summary")?.textContent.includes("V1 " + expectedWrong + " 题"), "confirmation omitted pre-reset counts");
+    const summary = document.getElementById("progress-confirm-summary");
+    check(summary.hidden && !summary.textContent, "reset confirmation displayed a progress summary");
     cancelProgressChange();
     check(state.seen.length === expectedSeen, "cancelled reset changed progress");
     prepareProgressChange("reset", empty);
@@ -108,6 +110,10 @@ def main() -> None:
       const file = new File([BACKUP_TEXT], "quiz-progress.json", { type: "application/json" });
       await prepareBackupImport(file);
       if (!pendingChange || state.seen.length !== 0) throw new Error("import was not staged");
+      const summary = document.getElementById("progress-confirm-summary");
+      if (summary.hidden || !summary.textContent.includes(`V1 ${expectedWrong} 题`)) {
+        throw new Error("import confirmation omitted the backup counts");
+      }
       confirmProgressChange();
       if (state.seen.length !== expectedSeen || state.reviewSets[0].length !== expectedWrong) throw new Error("backup counts differ");
       document.documentElement.dataset.migrationTest = "import";

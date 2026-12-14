@@ -7,6 +7,7 @@
   const manageTime = document.getElementById("manage-time");
   const progressDialog = document.getElementById("progress-dialog");
   const welcomeDialog = document.getElementById("welcome-dialog");
+  const mobileLayout = window.matchMedia("(max-width: 760px)");
   const progressFile = document.getElementById("progress-file");
   const confirmation = document.getElementById("progress-confirmation");
   const progressNotice = document.getElementById("progress-notice");
@@ -21,6 +22,7 @@
   const levelName = level => level ? `错题集 V${level}` : "全部题库";
   const gradeKeys = letters => letters.join("、");
   const isConcept = question => question.options.length === 0;
+  const gradesOnTap = question => !isConcept(question) && question.kind !== "multiple";
 
   const storage = QuizProgress.create(() => window.localStorage);
   let stored = storage.read();
@@ -28,6 +30,7 @@
   let state = quiz.state;
   const view = { screen: state.active ? "practice" : "home", level: 0, kind: null, run: state.runs[state.active] ?? null };
   let pendingChange = null;
+  let correctFeedback = null;
 
   function setStorageStatus(snapshot, writeFailed = false) {
     const available = !writeFailed && ["empty", "ready"].includes(snapshot.status);
@@ -56,7 +59,13 @@
     return true;
   }
 
+  function stopCorrectFeedback() {
+    clearTimeout(correctFeedback?.timer);
+    correctFeedback = null;
+  }
+
   function loadProgress(snapshot) {
+    stopCorrectFeedback();
     stored = snapshot;
     quiz = QuizCore.create(bank.questions, stored.state);
     state = quiz.state;
@@ -101,8 +110,10 @@
     pendingChange = { kind, state: nextState, expected: stored };
     progressNotice.textContent = "";
     document.getElementById("progress-confirm-title").textContent = resetting ? "确认重置全部进度？" : "确认恢复备份？";
-    document.getElementById("progress-confirm-summary").textContent = resetting
-      ? describeProgress(state) + "。确认后，已答题数和五个错题集将归零。"
+    const summary = document.getElementById("progress-confirm-summary");
+    summary.hidden = resetting;
+    summary.textContent = resetting
+      ? ""
       : describeProgress(nextState) + "。恢复将替换这份题库的当前练习记录。";
     const action = document.getElementById("confirm-progress-change");
     action.textContent = resetting ? "确认重置" : "确认恢复";
@@ -167,11 +178,9 @@
       answered += counts.answered;
       correct += counts.correct;
     }
-    const accuracy = answered ? accuracyFormat.format(correct / answered) : "—";
-    const lastRun = state.runs[state.last];
-    const resume = lastRun && lastRun.position < lastRun.order.length
-      ? `<button class="button neutral" type="button" data-action="resume">继续练习<span>${lastRun.position + 1}/${lastRun.order.length}</span></button>`
-      : "";
+    const accuracyRate = answered ? Math.round(1000 * correct / answered) / 1000 : null;
+    const accuracy = accuracyRate === null ? "—" : accuracyFormat.format(accuracyRate);
+    const accuracyBand = accuracyRate === null ? "" : accuracyRate >= 0.6 ? "high" : accuracyRate >= 0.5 ? "medium" : "low";
     const totals = QuizCore.KINDS.map(kind => {
       const ids = quiz.idsFor(0, kind);
       const seen = ids.filter(id => practiced.has(id)).length;
@@ -195,7 +204,7 @@
           <button class="button primary hero-button" type="button" data-action="types" data-level="0">
             开始闯关 ${arrow("right")}
           </button>
-          ${resume}
+          <button class="button neutral" type="button" data-action="resume-menu">继续练习</button>
         </div>
       </div>
       <section class="bank-progress" aria-labelledby="progress-title">
@@ -206,7 +215,7 @@
           </div>
           <div class="bank-accuracy" title="按当前保存的已判分作答记录统计">
             <span>正确率</span>
-            <strong aria-label="${answered ? "正确率 " + accuracy : "暂无已判分记录"}">${accuracy}</strong>
+            <strong data-band="${accuracyBand}" aria-label="${answered ? "正确率 " + accuracy : "暂无已判分记录"}">${accuracy}</strong>
           </div>
         </div>
         ${progress(practiced.size, bank.questions.length, "全部题库进度")}
@@ -258,6 +267,41 @@
     </section>`;
   }
 
+  function resumeScreen() {
+    const ranges = Array.from({ length: QuizCore.MAX_REVIEW_LEVEL + 1 }, (_, level) =>
+      `<option value="${level}" ${level === view.level ? "selected" : ""}>${levelName(level)}</option>`
+    ).join("");
+    const groups = QuizCore.KINDS.map(kind => {
+      const modes = QuizCore.MODES.map(mode => {
+        const key = QuizCore.runKey(view.level, kind, mode);
+        const run = state.runs[key];
+        let detail = "暂无记录";
+        if (run) {
+          const total = formatCount(run.order.length);
+          detail = run.position < run.order.length
+            ? `第 ${formatCount(run.position + 1)} / ${total} 题`
+            : `已完成 · ${total} 题`;
+        }
+        return `<button class="selection-card resume-mode" type="button" data-action="resume" data-run="${key}" ${run ? "" : "disabled"}>
+          <span class="selection-label"><strong>${modeNames[mode]}</strong><small>${detail}</small></span>
+          ${run ? arrow("right", "card-arrow") : ""}
+        </button>`;
+      }).join("");
+      return `<section class="resume-group" aria-labelledby="resume-${kind}">
+        <h2 id="resume-${kind}">${typeNames[kind]}</h2>
+        <div class="resume-modes">${modes}</div>
+      </section>`;
+    }).join("");
+    return `<section class="selection-page">
+      <button class="back-button" type="button" data-action="home">${arrow("left")}题库首页</button>
+      <div class="resume-heading">
+        <h1 tabindex="-1" data-focus>继续练习</h1>
+        <label class="resume-range">练习范围<select id="resume-level">${ranges}</select></label>
+      </div>
+      <div class="resume-groups">${groups}</div>
+    </section>`;
+  }
+
   function formatExplanation(value) {
     return escape(value).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
   }
@@ -278,7 +322,7 @@
 
   function fullExplanations(question, incorrect = []) {
     return `<details class="full-explanation">
-      <summary>展开</summary>
+      <summary><span class="desktop-explanation-label">展开</span><span class="mobile-explanation-label">全部解析</span></summary>
       <div>
         ${reasonList(question.options, question.correct, incorrect)}
         ${sources(question)}
@@ -352,11 +396,17 @@
       resultLabel = "误选";
     }
     const label = [option.key, option.text, resultLabel].filter(Boolean).join("，");
-    return `<button class="question-choice" type="button" data-action="pick" data-letter="${option.key}"
-      data-result="${status}" aria-label="${escape(label)}" aria-keyshortcuts="${option.key}" aria-pressed="${pressed}" ${graded ? "disabled" : ""}>
-      <span class="option-key" aria-hidden="true">${marker}</span>
-      <span class="option-text">${escape(option.text)}</span>
-    </button>`;
+    const explanation = !correctFeedback && (status === "right" || status === "wrong")
+      ? `<p class="option-explanation">${formatExplanation(option.reason)}</p>`
+      : "";
+    return `<div class="question-option">
+      <button class="question-choice" type="button" data-action="pick" data-letter="${option.key}"
+        data-result="${status}" aria-label="${escape(label)}" aria-keyshortcuts="${option.key}" aria-pressed="${pressed}" ${graded ? "disabled" : ""}>
+        <span class="option-key" aria-hidden="true">${marker}</span>
+        <span class="option-text">${escape(option.text)}</span>
+      </button>
+      ${explanation}
+    </div>`;
   }
 
   function conceptContents(question, run, picked, graded) {
@@ -374,7 +424,8 @@
 
   function practiceScreen() {
     const run = view.run;
-    const question = quiz.current(run);
+    const question = correctFeedback?.question ?? quiz.current(run);
+    const position = correctFeedback?.position ?? run.position;
     if (!question) return completeScreen();
     const counts = QuizCore.counts(run);
     const picked = run.picks[question.id] ?? [];
@@ -384,7 +435,8 @@
     const revealed = run.revealed.includes(question.id);
     const instruction = question.kind === "multiple" ? "选择所有正确项" : "选择一项";
     const primaryLabel = graded ? "下一题" : concept && !revealed ? "揭晓答案" : "提交答案";
-    let details = graded && !wrong && !concept
+    const showDisabledNext = gradesOnTap(question) && (!graded || correctFeedback);
+    let details = graded && !wrong && !concept && !correctFeedback
       ? `<div class="correct-review"><p>本题答对</p>${fullExplanations(question)}</div>` : "";
     if (wrong && concept) {
       const destination = run.level < QuizCore.MAX_REVIEW_LEVEL ? `，已收入 V${run.level + 1}` : "";
@@ -392,14 +444,16 @@
     }
     const aside = wrong && !concept ? wrongPanel(question, run, picked) : roundPanel(counts, details);
     return `<div class="practice-page">
-      <div class="run-heading">
-        <div>
-          <button class="back-button" type="button" data-action="back-modes">${arrow("left")}练习设置</button>
-          <p class="run-context">${levelName(run.level)}<span>·</span>${typeNames[run.kind]}<span>·</span>${modeNames[run.mode]}</p>
+      <div class="practice-navigation">
+        <div class="run-heading">
+          <div>
+            <button class="back-button" type="button" data-action="back-modes">${arrow("left")}练习设置</button>
+            <p class="run-context">${levelName(run.level)}<span>·</span>${typeNames[run.kind]}<span>·</span>${modeNames[run.mode]}</p>
+          </div>
+          <div class="position-count" aria-label="第 ${position + 1} 题，共 ${run.order.length} 题"><strong>${position + 1}</strong><span> / ${run.order.length}</span></div>
         </div>
-        <div class="position-count" aria-label="第 ${run.position + 1} 题，共 ${run.order.length} 题"><strong>${run.position + 1}</strong><span> / ${run.order.length}</span></div>
+        ${progress(position + 1, run.order.length, "当前位置")}
       </div>
-      ${progress(run.position + 1, run.order.length, "当前位置")}
       <div class="quiz-grid">
         <article class="question-card" aria-labelledby="question-title">
           <div class="question-meta">
@@ -412,9 +466,11 @@
                 ${question.options.map(option => renderChoice(option, picked, graded, question.correct)).join("")}
               </div>`}
           <div class="question-actions">
-            <button class="button neutral previous-button" type="button" data-action="previous" ${run.position === 0 ? "disabled" : ""}>${arrow("left")}上一题</button>
+            <button class="button neutral previous-button" type="button" data-action="previous" ${position === 0 || correctFeedback ? "disabled" : ""}>${arrow("left")}上一题</button>
             <span id="choice-message" class="choice-message" role="status"></span>
-            <button class="button primary advance-button" type="button" data-action="advance" aria-keyshortcuts="Enter">${primaryLabel}</button>
+            <button class="button primary advance-button${showDisabledNext ? " instant-submit" : ""}" type="button" data-action="advance"
+              aria-keyshortcuts="Enter" ${correctFeedback ? "disabled" : ""}>${primaryLabel}</button>
+            ${showDisabledNext ? '<button class="button neutral advance-button mobile-next-button" type="button" disabled>下一题</button>' : ""}
           </div>
         </article>
         ${aside}
@@ -445,7 +501,10 @@
 
   function render(focusTarget = null) {
     main.dataset.screen = view.screen;
-    main.innerHTML = view.screen === "home" ? homeScreen() : view.screen === "practice" ? practiceScreen() : selectionScreen();
+    if (view.screen === "home") main.innerHTML = homeScreen();
+    else if (view.screen === "practice") main.innerHTML = practiceScreen();
+    else if (view.screen === "resume") main.innerHTML = resumeScreen();
+    else main.innerHTML = selectionScreen();
     if (!focusTarget) return;
     if (focusTarget === "feedback") {
       const feedback = main.querySelector("[data-feedback-focus]");
@@ -460,6 +519,7 @@
   }
 
   function go(screen) {
+    stopCorrectFeedback();
     view.screen = screen;
     if (screen !== "practice" && state.active) {
       state.active = null;
@@ -480,6 +540,10 @@
   function pick(letter) {
     if (!quiz.pick(view.run, letter)) return;
     const question = quiz.current(view.run);
+    if (mobileLayout.matches && gradesOnTap(question)) {
+      advance(true);
+      return;
+    }
     const selected = view.run.picks[question.id];
     for (const option of main.querySelectorAll("[data-letter]")) {
       option.setAttribute("aria-pressed", String(selected.includes(option.dataset.letter)));
@@ -488,19 +552,39 @@
     save();
   }
 
-  function advance() {
-    const result = quiz.advance(view.run);
+  function advance(showCorrect = false) {
+    const run = view.run;
+    const question = quiz.current(run);
+    if (!showCorrect && mobileLayout.matches && question && gradesOnTap(question) &&
+      !Object.hasOwn(run.results, question.id)) return;
+    const position = run.position;
+    const result = quiz.advance(run);
     if (result === "empty") {
-      const question = quiz.current(view.run);
       document.getElementById("choice-message").textContent = isConcept(question) ? "请先选择自评结果" : "请先选择答案";
       return;
     }
     if (result === "complete") return;
     if (!save()) return;
+    if (result === "advance" && showCorrect) {
+      // The next position is already saved, even if the page closes during feedback.
+      correctFeedback = { question, position };
+      render();
+      correctFeedback.timer = setTimeout(() => {
+        correctFeedback = null;
+        render(progressDialog.open || welcomeDialog.open ? null : "page");
+      }, 500);
+      return;
+    }
+    if (result === "wrong" && mobileLayout.matches && !isConcept(question)) {
+      render();
+      main.querySelector(".advance-button").focus({ preventScroll: true });
+      return;
+    }
     render(result === "wrong" || result === "reveal" ? "feedback" : "page");
   }
 
   function dispatch(action, data) {
+    if (correctFeedback && ["pick", "advance", "previous"].includes(action)) return;
     switch (action) {
       case "home": go("home"); break;
       case "types": view.level = Number(data.level); go("types"); break;
@@ -511,7 +595,11 @@
         view.kind = view.run.kind;
         go("modes");
         break;
-      case "resume": begin(quiz.open(state.last)); break;
+      case "resume-menu":
+        view.level = state.runs[state.last]?.level ?? 0;
+        go("resume");
+        break;
+      case "resume": begin(quiz.open(data.run)); break;
       case "start": begin(quiz.start(view.level, view.kind, data.mode)); break;
       case "restart": begin(quiz.start(view.run.level, view.run.kind, view.run.mode, true)); break;
       case "pick": pick(data.letter); break;
@@ -524,7 +612,9 @@
     }
   }
 
-  document.getElementById("go-home").addEventListener("click", () => go("home"));
+  for (const button of document.querySelectorAll("[data-page-home]")) {
+    button.addEventListener("click", () => go("home"));
+  }
   manageProgressButton.addEventListener("click", openProgressDialog);
   document.getElementById("close-progress").addEventListener("click", () => progressDialog.close());
   document.getElementById("export-progress").addEventListener("click", exportProgress);
@@ -551,6 +641,12 @@
     loadProgress(updated);
     if (progressDialog.open) progressNotice.textContent = "已同步其他标签的进度。";
   });
+  main.addEventListener("change", event => {
+    if (event.target.id !== "resume-level") return;
+    view.level = Number(event.target.value);
+    render();
+    main.querySelector("#resume-level").focus({ preventScroll: true });
+  });
   main.addEventListener("click", event => {
     const button = event.target.closest("button[data-action]");
     if (button && !button.disabled) dispatch(button.dataset.action, button.dataset);
@@ -565,7 +661,7 @@
     const intent = QuizCore.keyboardIntent(event);
     if (!intent || event.defaultPrevented) return;
     if (intent.action === "advance" && event.target instanceof Element &&
-      event.target.closest('summary, a, #go-home, button[data-action="previous"], button[data-action="back-modes"]')) return;
+      event.target.closest('summary, a, [data-page-home], button[data-action="previous"], button[data-action="back-modes"]')) return;
     event.preventDefault();
     if (!event.repeat) dispatch(intent.action, intent);
   });
